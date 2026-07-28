@@ -1,0 +1,3 @@
+company,contact,wechat,phone,roles,domains,data_types,capabilities,qualifications,capacity,quality_rating,price_level,relationship,status,competitive_with,last_contact,last_deal,overview,cases,advantages,weaknesses
+示例科技,赵工,demo_zhao,,supply,安防|政务,图像|视频,拉框|语义分割|视频标注,ISO27001,标注员100人日产能3万框,4,中,常合作,active,,2026-07-01,2026-06-15,专注安防图像标注100人团队,某公安行人车辆拉框200万框,响应快有驻场,医疗类不接
+测试数据,钱经理,demo_qian,,both,金融|医疗,文本|语音,NER|ASR转写|数据脱敏,ISO27701,标注员60人日产能1.5万条,3,中,新接触,active,,2026-07-20,,文本语音见长双向角色,某银行NER 120万条,合规资质全,图像产能有限

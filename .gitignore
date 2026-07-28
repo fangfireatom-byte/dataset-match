@@ -1,0 +1,11 @@
+# Obsidian 本地配置（每个用户自己生成；插件本体与工作区状态都不提交）
+.obsidian/
+
+# 系统
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+
+# 归档的示例数据（init.py --archive-examples 产生，个人本地，不提交）
+_examples/

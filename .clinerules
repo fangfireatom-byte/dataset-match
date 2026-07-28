@@ -1,0 +1,9 @@
+# 数据集撮合库 - Cline 规则
+
+本项目是自包含的项目级 Claude skill，工作流定义在 `.claude/skills/dataset-match/SKILL.md`（唯一事实源，必读）。
+
+触发词（收到需求 / 匹配供应商 / 找供应商 / 撮合 / 录入合作方 / 更新合作方 / 查合作方 / 需求进度）出现时：
+1. 第一步**必须** Read `.claude/skills/dataset-match/SKILL.md` 并按其执行，不得跳过。
+2. `python scripts/xxx.py` 指 skill 目录 `.claude/skills/dataset-match/scripts/` 下的脚本。
+3. 数据库（`partners/` `demands/` `deals/` `taxonomy.md` `_views/`）在仓库根目录（cwd），不在 skill 目录。
+4. 库不存在时先跑 `python scripts/init.py --init --seed-examples` 建库。
