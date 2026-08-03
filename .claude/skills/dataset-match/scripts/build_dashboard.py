@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-build_dashboard.py - 生成 HTML 可视化看板（单文件，浏览器打开，零依赖）
+build_dashboard.py - 看板：生成静态 HTML 或启动本地实时看板服务（零依赖）
 
-不用 Obsidian 也能看可视化效果。跑一次生成 dashboard.html，浏览器打开。
-Dataview 在 Obsidian 里的效果类似，但实时随 md 更新、可点链接跳转档案。
+两种模式：
+  静态快照：python scripts/build_dashboard.py                     -> 生成 _docs/dashboard.html
+  实时服务：python scripts/build_dashboard.py --serve [--port 8765] [--no-open]
+            启动本地 HTTP 看板，md 变更后浏览器自动刷新（无需 Obsidian/Dataview）。
 
-用法: python scripts/build_dashboard.py
 库根定位：环境变量 DATASET_MATCH_LIB > 当前 cwd。
 """
+import argparse
 import html
 import os
 import re
 import sys
+import threading
+import time
+import webbrowser
 from collections import Counter, OrderedDict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import lib
 
@@ -36,7 +42,7 @@ def parse_fm(text):
     if not m:
         return {}
     data = {}
-    cur = None  # 当前块式列表所属字段
+    cur = None
     for line in m.group(1).splitlines():
         s = line.strip()
         if not s or s.startswith("#"):
@@ -74,7 +80,6 @@ def esc(s):
     return html.escape(str(s)) if s else ""
 
 
-# 状态颜色
 P_STATUS_COLOR = {"active": "#16a34a", "inactive": "#9ca3af", "blacklist": "#dc2626"}
 REL_COLOR = {"核心": "#15803d", "常合作": "#16a34a", "新接触": "#2563eb", "待激活": "#ea580c", "休眠": "#9ca3af"}
 D_STATUS_COLOR = {"待补信息": "#ea580c", "待分发": "#2563eb", "已分发": "#0891b2", "报价中": "#7c3aed",
@@ -108,7 +113,8 @@ def load_dir(d):
     return recs
 
 
-def build():
+def render_html(live=False):
+    """渲染看板 HTML。live=True 时注入自动刷新脚本。"""
     partners = load_dir(PARTNERS)
     demands = load_dir(DEMANDS)
     deals = load_dir(DEALS)
@@ -117,7 +123,6 @@ def build():
     p_counts = Counter(p.get("status", "") for p in partners)
     d_counts = Counter(d.get("status", "") for d in demands)
 
-    # 供应商表格行
     rows = []
     for p in sorted(partners, key=lambda x: -int(x.get("quality_rating") or 0)):
         st = p.get("status", "")
@@ -142,7 +147,6 @@ def build():
           <td class="tags">{comp_html}</td>
         </tr>""")
 
-    # 需求按状态分组
     by_status = OrderedDict((s, []) for s in STATUS_ORDER)
     for d in demands:
         by_status.setdefault(d.get("status", ""), []).append(d)
@@ -160,7 +164,6 @@ def build():
             cards.append(f'<div class="card"><b>{esc(d.get("id"))}</b> {esc(d.get("title"))}<span class="muted">{esc(d.get("demand_from",""))}{extra}</span></div>')
         demand_cards.append(f'<div class="col"><h3 style="color:{color}">{esc(s)} <span class="count">{len(items)}</span></h3>{"".join(cards)}</div>')
 
-    # 撮合
     deal_rows = "".join(
         f"<tr><td>{esc(d.get('id'))}</td><td>{esc(d.get('demand_id'))}</td><td>{esc(d.get('partner_id'))}</td>"
         f"<td><span class='badge' style='background:{D_STATUS_COLOR.get(d.get('status',''),'#6b7280')}'>{esc(d.get('status'))}</span></td>"
@@ -176,7 +179,15 @@ def build():
         for d, n in dom_counts.most_common())
 
     total = len(partners)
-    html_doc = f"""<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8"><title>数据集撮合库看板</title>
+    live_badge = '<span class="live">● 实时刷新中</span>' if live else '<span class="muted-note">静态快照（运行 build_dashboard.py --serve 启动实时看板）</span>'
+    live_script = """
+<script>
+const es = new EventSource('/events');
+es.onmessage = e => { if (e.data === 'reload') location.reload(); };
+es.onerror = () => { es.close(); setTimeout(() => location.reload(), 3000); };
+</script>""" if live else ""
+
+    return f"""<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8"><title>数据集撮合库看板</title>
 <style>
 body{{font-family:-apple-system,"Microsoft YaHei",sans-serif;background:#f8fafc;color:#1e293b;margin:0;padding:24px;max-width:1200px;margin:0 auto}}
 h1{{font-size:24px}}h2{{font-size:18px;margin-top:32px;border-bottom:2px solid #e2e8f0;padding-bottom:6px}}
@@ -197,9 +208,11 @@ td.tags{{max-width:260px}}.tags{{line-height:2}}
 .bar-row{{display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12px}}.bar-label{{width:80px;text-align:right;color:#475569}}
 .bar{{flex:1;background:#e2e8f0;border-radius:4px;height:14px}}.bar-fill{{background:#2563eb;height:14px;border-radius:4px}}.bar-n{{width:24px;color:#64748b}}
 .muted-note{{color:#94a3b8;font-size:12px;margin-top:4px}}
+.live{{display:inline-block;margin-left:12px;padding:2px 8px;border-radius:10px;background:#dcfce7;color:#16a34a;font-size:12px;font-weight:600;animation:pulse 2s infinite}}
+@keyframes pulse{{0%,100%{{opacity:1}}50%{{opacity:.6}}}}
 </style></head><body>
-<h1>数据集撮合库 · 可视化看板</h1>
-<div class="muted-note">由 build_dashboard.py 生成（快照）。Obsidian + Dataview 的效果类似，但实时随 md 更新、可点链接跳转档案。</div>
+<h1>数据集撮合库 · 可视化看板{live_badge}</h1>
+<div class="muted-note">由 build_dashboard.py 生成。Obsidian + Dataview 的效果类似，但实时随 md 更新、可点链接跳转档案。</div>
 <div class="stats">
   <div class="stat"><div class="n">{total}</div><div class="l">合作方总数</div></div>
   <div class="stat"><div class="n" style="color:#16a34a">{p_counts.get('active',0)}</div><div class="l">活跃</div></div>
@@ -222,13 +235,131 @@ td.tags{{max-width:260px}}.tags{{line-height:2}}
 <h2>撮合记录</h2>
 <table><thead><tr><th>编号</th><th>需求</th><th>合作方</th><th>状态</th><th>金额</th></tr></thead><tbody>{deal_rows if deal_rows else '<tr><td colspan=5 class=muted-note>无</td></tr>'}</tbody></table>
 
-</body></html>"""
+</body></html>{live_script}"""
+
+
+def build():
+    """静态模式：生成 HTML 文件。"""
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
-        f.write(html_doc)
+        f.write(render_html(live=False))
     print(f"已生成: {OUT}")
-    print("浏览器打开即可看可视化效果。")
+    print("浏览器打开即可看可视化效果。实时看板用：python scripts/build_dashboard.py --serve")
+
+
+# ---------------- 实时服务模式 ----------------
+_clients = []          # SSE 客户端队列列表
+_clients_lock = threading.Lock()
+
+
+def _data_signature():
+    """所有数据文件的廉价签名（文件名+mtime+大小），用于检测变更。"""
+    parts = []
+    for d in (PARTNERS, DEMANDS, DEALS):
+        if not os.path.isdir(d):
+            continue
+        for fn in sorted(os.listdir(d)):
+            if not fn.endswith(".md") or fn.startswith("_template"):
+                continue
+            p = os.path.join(d, fn)
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            parts.append(f"{fn}:{int(st.st_mtime)}:{st.st_size}")
+    return "|".join(parts)
+
+
+def _watcher(interval=1.5):
+    """后台轮询数据文件，变更则通知所有 SSE 客户端刷新。"""
+    sig = _data_signature()
+    while True:
+        time.sleep(interval)
+        new = _data_signature()
+        if new != sig:
+            sig = new
+            with _clients_lock:
+                for q in _clients:
+                    q.put("reload")
+
+
+class _Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        if self.path == "/" or self.path.startswith("/?"):
+            body = render_html(live=True).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path == "/events":
+            import queue as qmod
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            q = qmod.Queue()
+            with _clients_lock:
+                _clients.append(q)
+            try:
+                self.wfile.write(b": connected\n\n")
+                self.wfile.flush()
+                while True:
+                    try:
+                        msg = q.get(timeout=15)
+                        self.wfile.write(f"data: {msg}\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                    except qmod.Empty:
+                        self.wfile.write(b": ping\n\n")
+                        self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
+            finally:
+                with _clients_lock:
+                    if q in _clients:
+                        _clients.remove(q)
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+
+def serve(port, open_browser=True):
+    threading.Thread(target=_watcher, daemon=True).start()
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
+    except OSError as e:
+        print(f"启动失败（端口 {port} 可能被占用）：{e}")
+        print("换个端口：python scripts/build_dashboard.py --serve --port <其它端口>")
+        sys.exit(1)
+    url = f"http://127.0.0.1:{port}"
+    print(f"实时看板已启动：{url}")
+    print("md 变更后浏览器自动刷新；Ctrl+C 停止。")
+    if open_browser:
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\n已停止。")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="看板：生成静态 HTML 或启动实时服务")
+    ap.add_argument("--serve", action="store_true", help="启动本地实时看板服务（md 变更自动刷新）")
+    ap.add_argument("--port", type=int, default=8765, help="服务端口（默认 8765）")
+    ap.add_argument("--no-open", action="store_true", help="不自动打开浏览器")
+    args = ap.parse_args()
+    if args.serve:
+        serve(args.port, open_browser=not args.no_open)
+    else:
+        build()
 
 
 if __name__ == "__main__":
-    build()
+    main()

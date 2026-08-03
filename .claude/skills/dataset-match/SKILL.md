@@ -105,7 +105,7 @@ python scripts/init.py --init --seed-examples            # 在 cwd 建库 + 灌�
 - 全量含非活跃：`--status all`
 - 库总览：`python scripts/stats.py`
 - 需求进度：`python scripts/progress.py`
-- 可视化（可选）：`python scripts/build_dashboard.py` 生成 HTML；或引导用户在 Obsidian 打开 `_views/` 下 Dataview 页
+- 可视化（可选）：`python scripts/build_dashboard.py --serve` 启动本地实时看板（md 变更自动刷新，无需 Obsidian）；`python scripts/build_dashboard.py` 生成静态 HTML；或用 Obsidian 打开 `_views/` Dataview 页
 
 ### E. 维护与校验
 

@@ -43,8 +43,10 @@
 
 agent 自动加载 skill（Claude Code 原生发现 `.claude/skills/`；workbuddy/Cursor/Cline 读入口文件指向 SKILL.md），按 SKILL.md 执行。
 
-### 2.（可选）Obsidian 看板
-把 `数据集撮合库/` 作为 Vault 打开，装 [Dataview](https://blacksmithgu.github.io/obsidian-dataview/) 插件，`_views/` 自动渲染。不用 Obsidian 也能看：让 agent 跑 progress.py / stats.py / build_dashboard.py。
+### 2.（可选）看板
+- **实时看板（推荐，免装 Obsidian）**：`python .claude/skills/dataset-match/scripts/build_dashboard.py --serve`，浏览器自动打开，md 变更后自动刷新。
+- **Obsidian + Dataview**：把 `数据集撮合库/` 作为 Vault 打开，装 [Dataview](https://blacksmithgu.github.io/obsidian-dataview/) 插件，`_views/` 自动渲染（可点链接跳转档案）。
+- **命令行**：让 agent 跑 progress.py（需求进度）/ stats.py（库总览）。
 
 ### 3. 录自己的数据
 看完示例后归档：让 agent 跑 `init.py --archive-examples`，或直接对 agent 说"录入合作方：XX科技…"。
@@ -69,6 +71,8 @@ agent 自动加载 skill（Claude Code 原生发现 `.claude/skills/`；workbudd
 | 含非活跃 | `--status all` |
 | 库总览统计 | `python .claude/skills/dataset-match/scripts/stats.py` |
 | 需求进度看板 | `python .claude/skills/dataset-match/scripts/progress.py` |
+| 实时看板服务 | `python .claude/skills/dataset-match/scripts/build_dashboard.py --serve` |
+| 静态 HTML 看板 | `python .claude/skills/dataset-match/scripts/build_dashboard.py` |
 | 校验全库 | `python .claude/skills/dataset-match/scripts/validate.py` |
 | 数据量 | `python .claude/skills/dataset-match/scripts/init.py --status` |
 | 首次建库（个人级） | `python .claude/skills/dataset-match/scripts/init.py --init --seed-examples --lib <路径>` |
